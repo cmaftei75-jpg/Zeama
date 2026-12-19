@@ -11,11 +11,14 @@
     groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', prefer: [/llama-4-scout/, /llama-4/, /vision/], fallback: 'meta-llama/llama-4-scout-17b-16e-instruct', maxTok: 8000 },
     xai: { name: 'xAI (Grok)', base: 'https://api.x.ai/v1', prefer: [/grok-[\d.]+-fast/, /grok.*vision/, /^grok-[\d.]+$/], fallback: 'grok-4', maxTok: 16000 },
     mistral: { name: 'Mistral', base: 'https://api.mistral.ai/v1', prefer: [/^mistral-small-latest$/, /^mistral-medium-latest$/, /pixtral/], fallback: 'mistral-small-latest', maxTok: 16000 },
+    xkiro: { name: 'xKiro', base: 'https://api.xkiro.com/v1', prefer: [/^google\/gemini-[\d.]+-flash$/, /^google\/gemini.*flash(?!.*(image|tts|live))/, /^google\/gemini/, /qwen.*vl/i, /glm.*v/i, /kimi/i], skip: /^(openai|anthropic)\//, fallback: 'google/gemini-2.5-flash', maxTok: 16000 },
+    custom: { name: 'Alt furnizor (adresă API proprie)', base: '', prefer: [/gemini[^/]*flash(?!.*(image|tts|live))/, /gemini/, /gpt-[\d.]+o?-mini/, /qwen.*vl/i, /claude.*(haiku|sonnet)/, /gpt-4o/], fallback: 'gpt-4o-mini', maxTok: 16000 },
     deepseek: { name: 'DeepSeek (fără poze)', base: 'https://api.deepseek.com/v1', prefer: [/^deepseek-chat$/], fallback: 'deepseek-chat', maxTok: 8000, noImages: true },
   };
   function detect(key) {
     const k = String(key || '').trim();
     if (/^sk-ant-/.test(k)) return 'anthropic';
+    if (/^sk-xt-/.test(k)) return 'xkiro';
     if (/^sk-or-/.test(k)) return 'openrouter';
     if (/^AIza/.test(k)) return 'gemini';
     if (/^gsk_/.test(k)) return 'groq';
@@ -24,7 +27,8 @@
     if (/^[A-Za-z0-9]{32}$/.test(k)) return 'mistral';
     return k ? 'openai' : 'anthropic';
   }
-  const providerOf = (cfg) => (cfg.aiProvider && cfg.aiProvider !== 'auto' && P[cfg.aiProvider]) ? cfg.aiProvider : detect(cfg.apiKey);
+  const providerOf = (cfg) => (cfg.aiProvider && cfg.aiProvider !== 'auto' && P[cfg.aiProvider]) ? cfg.aiProvider : (cfg.aiBaseUrl && String(cfg.aiBaseUrl).trim() ? 'custom' : detect(cfg.apiKey));
+  const baseOf = (cfg, prov) => { const u = String(cfg.aiBaseUrl || '').trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, ''); return u && (prov === 'custom' || prov === 'openai') ? (/\/v\d/.test(u) ? u : u + '/v1') : P[prov].base; };
   const handles = (cfg) => cfg && cfg.mode !== 'proxy' && !!cfg.apiKey && providerOf(cfg) !== 'anthropic';
 
   async function http(url, method, headers, body) {
@@ -45,9 +49,10 @@
     const ck = prov + ':' + String(cfg.apiKey).slice(-6);
     if (cache[ck]) return cache[ck];
     const p = P[prov]; let pick = p.fallback;
+    if (prov === 'custom' && !baseOf(cfg, prov)) throw new Error('Scrie la „Adresă API” adresa furnizorului tău (o găsești pe site-ul de unde ai cheia).');
     try { // alege singur un model ieftin care există acum la furnizor
-      const r = await http(p.base + '/models', 'GET', { authorization: 'Bearer ' + cfg.apiKey }, null);
-      const ids = ((r.data && (r.data.data || r.data.models)) || []).map((m) => String(m.id || m.name || '').replace(/^models\//, '')).filter(Boolean).sort().reverse();
+      const r = await http(baseOf(cfg, prov) + '/models', 'GET', { authorization: 'Bearer ' + cfg.apiKey }, null);
+      const ids = ((r.data && (r.data.data || r.data.models)) || []).map((m) => String(m.id || m.name || '').replace(/^models\//, '')).filter(Boolean).filter((id) => !(p.skip && p.skip.test(id))).sort().reverse();
       for (const re of p.prefer) { const hit = ids.find((id) => re.test(id)); if (hit) { pick = hit; break; } }
     } catch (e) { /* rămâne modelul implicit */ }
     cache[ck] = pick; try { localStorage.setItem(MODEL_CACHE, JSON.stringify(cache)); } catch (e) { /* ignor */ }
@@ -79,7 +84,7 @@
     base[p.newTokens ? 'max_completion_tokens' : 'max_tokens'] = max;
     const send = async (body) => {
       let r;
-      try { r = await http(p.base + '/chat/completions', 'POST', headers, body); }
+      try { r = await http(baseOf(cfg, prov) + '/chat/completions', 'POST', headers, body); }
       catch (e) { throw new Error('Nu mă pot conecta la ' + p.name + ' (' + (e.message || 'rețea indisponibilă') + ').'); }
       if (!r.ok) {
         const msg = (r.data && (r.data.error && (r.data.error.message || r.data.error))) || (r.data && r.data.message) || ('HTTP ' + r.status);
@@ -106,5 +111,5 @@
     const m = d.choices && d.choices[0] && d.choices[0].message;
     return { content: JSON.stringify(parseJson(textOf(m && m.content))) };
   }
-  window.__accAI = { detect, providerOf, handles, ln, providers: P };
+  window.__accAI = { detect, providerOf, baseOf, handles, ln, providers: P };
 })();
