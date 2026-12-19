@@ -11,7 +11,7 @@
     groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', prefer: [/llama-4-scout/, /llama-4/, /vision/], fallback: 'meta-llama/llama-4-scout-17b-16e-instruct', maxTok: 8000 },
     xai: { name: 'xAI (Grok)', base: 'https://api.x.ai/v1', prefer: [/grok-[\d.]+-fast/, /grok.*vision/, /^grok-[\d.]+$/], fallback: 'grok-4', maxTok: 16000 },
     mistral: { name: 'Mistral', base: 'https://api.mistral.ai/v1', prefer: [/^mistral-small-latest$/, /^mistral-medium-latest$/, /pixtral/], fallback: 'mistral-small-latest', maxTok: 16000 },
-    xkiro: { name: 'xKiro', base: 'https://api.xkiro.com/v1', prefer: [/^google\/gemini-[\d.]+-flash$/, /^google\/gemini.*flash(?!.*(image|tts|live))/, /^google\/gemini/, /qwen.*vl/i, /glm.*v/i, /kimi/i], skip: /^(openai|anthropic)\//, fallback: 'google/gemini-2.5-flash', maxTok: 16000 },
+    xkiro: { name: 'xKiro', base: 'https://api.xkiro.com/v1', prefer: [/^qwen\/qwen3-vl-plus:free$/, /^qwen\/qwen3\.\d+-plus:free$/, /^qwen\/qwen3\.\d+-flash:free$/, /^qwen\/.*:free$/, /:free$/], skip: /^(openai|anthropic)\//, fallback: 'qwen/qwen3-vl-plus:free', maxTok: 16000 },
     custom: { name: 'Alt furnizor (adresă API proprie)', base: '', prefer: [/gemini[^/]*flash(?!.*(image|tts|live))/, /gemini/, /gpt-[\d.]+o?-mini/, /qwen.*vl/i, /claude.*(haiku|sonnet)/, /gpt-4o/], fallback: 'gpt-4o-mini', maxTok: 16000 },
     deepseek: { name: 'DeepSeek (fără poze)', base: 'https://api.deepseek.com/v1', prefer: [/^deepseek-chat$/], fallback: 'deepseek-chat', maxTok: 8000, noImages: true },
   };
@@ -42,7 +42,7 @@
     let data = {}; try { data = await r.json(); } catch (e) { /* gol */ }
     return { ok: r.ok, status: r.status, data };
   }
-  const MODEL_CACHE = 'accountable-ai-models';
+  const MODEL_CACHE = 'accountable-ai-models-v2';
   async function modelFor(cfg, prov) {
     if (cfg.aiModel && String(cfg.aiModel).trim()) return String(cfg.aiModel).trim();
     let cache = {}; try { cache = JSON.parse(localStorage.getItem(MODEL_CACHE) || '{}'); } catch (e) { cache = {}; }
@@ -52,7 +52,14 @@
     if (prov === 'custom' && !baseOf(cfg, prov)) throw new Error('Scrie la „Adresă API” adresa furnizorului tău (o găsești pe site-ul de unde ai cheia).');
     try { // alege singur un model ieftin care există acum la furnizor
       const r = await http(baseOf(cfg, prov) + '/models', 'GET', { authorization: 'Bearer ' + cfg.apiKey }, null);
-      const ids = ((r.data && (r.data.data || r.data.models)) || []).map((m) => String(m.id || m.name || '').replace(/^models\//, '')).filter(Boolean).filter((id) => !(p.skip && p.skip.test(id))).sort().reverse();
+      let objs = ((r.data && (r.data.data || r.data.models)) || []).filter((m) => m && !m.discontinued && !m.deprecated && !/discontinued|deprecated|retired/i.test(String(m.status || '') + ' ' + String(m.name || '')));
+      // unde lista spune ce e gratuit și ce citește poze (ex. xKiro): aleg întâi gratuit + poze
+      if (objs.some((m) => 'access_tier' in m || 'vision' in m)) {
+        const free = objs.filter((m) => !('access_tier' in m) || m.access_tier === 'free'), vis = free.filter((m) => m.vision === true);
+        objs = vis.length ? vis : free.length ? free : objs;
+      }
+      const ids = objs.map((m) => String(m.id || m.name || '').replace(/^models\//, '')).filter(Boolean).filter((id) => !(p.skip && p.skip.test(id))).sort().reverse();
+      if (ids.length) pick = ids[0];
       for (const re of p.prefer) { const hit = ids.find((id) => re.test(id)); if (hit) { pick = hit; break; } }
     } catch (e) { /* rămâne modelul implicit */ }
     cache[ck] = pick; try { localStorage.setItem(MODEL_CACHE, JSON.stringify(cache)); } catch (e) { /* ignor */ }
@@ -88,6 +95,7 @@
       catch (e) { throw new Error('Nu mă pot conecta la ' + p.name + ' (' + (e.message || 'rețea indisponibilă') + ').'); }
       if (!r.ok) {
         const msg = (r.data && (r.data.error && (r.data.error.message || r.data.error))) || (r.data && r.data.message) || ('HTTP ' + r.status);
+        if (/premium|paid plan|balance|top up|insufficient|quota/i.test(String(msg))) { try { localStorage.removeItem(MODEL_CACHE); } catch (e) { /* ignor */ } const er = new Error('Modelul „' + model + '” cere plan plătit la ' + p.name + '. Lasă câmpul Model gol (aleg singur unul gratuit) sau scrie un model gratuit, de ex. qwen/qwen3-vl-plus:free.'); er.status = r.status; throw er; }
         const err = new Error(r.status === 401 || r.status === 403 ? 'Cheia ' + p.name + ' e invalidă sau n-are acces (' + msg + ').' : r.status === 429 ? 'Limită ' + p.name + ' atinsă sau credit epuizat. Încearcă mai târziu.' : 'Eroare ' + p.name + ' (' + model + '): ' + msg);
         err.status = r.status; throw err;
       }
