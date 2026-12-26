@@ -159,9 +159,9 @@
       title: 'Umsatzsteuer-Voranmeldung ' + y + ' · ' + q + '. Quartal', due,
       where: [STEPS.start, STEPS.forms, 'Alegi „Umsatzsteuer” → „Umsatzsteuer-Voranmeldung ' + y + '”.', 'Dacă te întreabă de preluare date: „Ohne Datenübernahme fortfahren”.',
         'Pagina „Allgemeine Angaben”: Steuernummer (o alegi din listă), la „Voranmeldungszeitraum” alegi „' + q + '. Kalendervierteljahr”. Pentru rectificare bifezi în script „Berichtigte Anmeldung” (Kz 10).',
-        'Pagina cu „Lieferungen und sonstige Leistungen” și apoi cea cu „Abziehbare Vorsteuerbeträge”: ' + STEPS.script, 'Kz 83 îl calculează ELSTER singur: trebuie să-ți dea ' + ct(kz83) + ' €.', STEPS.send],
-      items: [it(81, 'Steuersatz von 19', euro(v.paidNet19), 'Umsätze 19 % (bază, euro întregi)'), it(86, 'Steuersatz von 7', euro(v.paidNet7), 'Umsätze 7 % (bază, euro întregi)'), it(66, 'Vorsteuerbeträge aus Rechnungen', ct(v.input), 'Vorsteuer (TVA plătit)')],
-      todo: [todo('Steuernummer', 'alegi Steuernummer-ul tău'), todo('Voranmeldungszeitraum|Kalendervierteljahr', 'alegi ' + q + '. Kalendervierteljahr')],
+        'Pagina cu „Lieferungen und sonstige Leistungen” și apoi cea cu „Abziehbare Vorsteuerbeträge”: ' + STEPS.script, 'Kz 83 (Zeile 50) îl completează scriptul din aplicație: trebuie să arate ' + ct(kz83) + ' €.', STEPS.send],
+      items: [it(81, 'Steuersatz von 19', euro(v.paidNet19), 'Umsätze 19 % (bază, euro întregi)'), it(86, 'Steuersatz von 7', euro(v.paidNet7), 'Umsätze 7 % (bază, euro întregi)'), it(66, 'Vorsteuerbeträge aus Rechnungen', ct(v.input), 'Vorsteuer (TVA plătit)'), it(83, 'verbleibende Umsatzsteuer-Vorauszahlung|verbleibender Überschuss', ct(kz83), 'Zeile 50: verbleibende Vorauszahlung'), it('', 'Voranmeldungszeitraum', q + '. Kalendervierteljahr', 'Anmeldungszeitraum: ' + q + '. Quartal')],
+      todo: [todo('Steuernummer', 'alegi Steuernummer-ul tău')],
       expect: { 83: ct(kz83) },
     };
   }
