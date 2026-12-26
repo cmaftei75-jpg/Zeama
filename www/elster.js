@@ -236,7 +236,7 @@
 
   // ---------- UI ----------
   const el = (t, css, txt) => { const e = document.createElement(t); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
-  let ov = null, year = new Date().getFullYear(), msg = '', tab = 'q', updDiurna = () => {};
+  let ov = null, year = new Date().getFullYear(), msg = '', tab = 'plan', updDiurna = () => {};
   function card(p, pkg) {
     const c = el('div', 'border:1px solid #ece8f3;border-radius:14px;padding:12px;margin:8px 0;background:#fbf9ff');
     const h = el('div', 'display:flex;justify-content:space-between;gap:8px;align-items:baseline'); h.append(el('b', '', pkg.title), el('span', 'font-size:11.5px;color:#7a7290;white-space:nowrap', 'termen ' + pkg.due)); c.appendChild(h);
@@ -314,6 +314,49 @@
     };
     box.append(who, b, inp, st); p.appendChild(box);
   }
+  // ---------- plan: ce faci și când ----------
+  const DKEY = 'accountable-elster-done';
+  const doneAll = () => { try { return JSON.parse(localStorage.getItem(DKEY) || '{}') || {}; } catch (e) { return {}; } };
+  const setDone = (k, v) => { const a = doneAll(); a[k] = v; try { localStorage.setItem(DKEY, JSON.stringify(a)); } catch (e) {} };
+  const workday = (d) => { const x = new Date(d); while (x.getDay() === 0 || x.getDay() === 6) x.setDate(x.getDate() + 1); return x; };
+  const fmt = (d) => String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
+  function planSteps(y) {
+    const all = recs(), m = man(y);
+    const open = all.filter((r) => r.kind === 'revenue' && r.status !== 'paid' && String(r.date || '').slice(0, 4) === String(y));
+    const openSum = open.reduce((s, r) => s + (Number(r.gross) || 0), 0);
+    const q4due = workday(new Date(y + 1, 0, 10)), q1due = workday(new Date(y + 1, 3, 10)), estDue = workday(new Date(y + 1, 6, 31));
+    const docs = ['n_brutto', 'kgeld_amt', 'kv'].filter((k) => String(m[k] || '').trim()).length;
+    return [
+      { k: y + '-close', when: 'până pe 31.12.' + y, title: 'Închizi anul în aplicație',
+        body: 'Încarci toate facturile, plățile și bonurile din ' + y + ' care au venit deja. Contează data la care au intrat banii în cont: ce intră până pe 31.12 e în ' + y + ', ce intră din 1 ianuarie e în ' + (y + 1) + ' (și în T1 ' + (y + 1) + ' la TVA). Nu trebuie să aștepți banii: îi pui când vin.' + (open.length ? ' Acum ai ' + open.length + ' facturi neîncasate (' + show(openSum) + '). Dacă intră după 31.12, aplicația le pune singură în ' + (y + 1) + '.' : ' ✔ Nu ai facturi neîncasate.') },
+      { k: y + '-q3fix', when: 'acum, odată cu T4', title: 'Rectificarea pentru T3 ' + y,
+        body: 'Tab-ul „Trimestre” → T3 → „Copiază pentru ELSTER”, iar în script bifezi „Berichtigte Anmeldung”. Diferența o plătești la Finanzamt. Sari peste dacă ai făcut-o deja.' },
+      { k: y + '-q4', when: 'până pe ' + fmt(q4due), title: 'Voranmeldung T4 ' + y + ' (ultimul trimestru)',
+        body: 'Între 1 și ' + fmt(q4due) + ': tab-ul „Trimestre” → T4 → „Copiază pentru ELSTER” → în ELSTER Umsatzsteuer-Voranmeldung, ' + q4dueQ(y) + '. Intră doar banii primiți până pe 31.12. Facturile care vin în ianuarie (de ex. DKV pe decembrie) le pui în aplicație cu data facturii, iar TVA-ul lor intră în trimestrul în care ai primit factura. Plătești suma la Finanzamt până la aceeași dată.' },
+      { k: y + '-docs', when: 'ianuarie – februarie ' + (y + 1), title: 'Aștepți hârtiile și le încarci',
+        body: 'Vin prin poștă: Lohnsteuerbescheinigung (de la fostul angajator), adeverința AOK pentru Krankengeld (Leistungsbescheinigung), adeverința anuală AOK cu contribuțiile (Beitragsbescheinigung), plus cele ale soției, dacă depuneți împreună. Când vin: „✍ Date de mână” → 📷 le încarci, AI-ul le citește. Completezi tot acolo diurna (zilele cu curse) și TVA plătit la Finanzamt în ' + y + '.' + (docs ? ' ✔ Ai început deja (' + docs + ' din 3 sume principale).' : '') },
+      { k: y + '-est', when: 'din martie până pe ' + fmt(estDue), title: 'Declarațiile anuale pe ' + y,
+        body: 'De prin martie ELSTER are datele de la angajator și de la AOK (Belegabruf). Tab-ul „Final de an”: 1) Umsatzsteuererklärung; 2) „⭐ Copiază toată Einkommensteuer”. Verifici roșul, trimiți. Cu cât depui mai devreme, cu atât primești banii mai repede.' },
+      { k: (y + 1) + '-q1', when: 'până pe ' + fmt(q1due), title: 'Voranmeldung T1 ' + (y + 1),
+        body: 'Ianuarie – martie ' + (y + 1) + ', inclusiv banii pentru cursele din decembrie care intră în ianuarie. Schimbi anul de sus pe ' + (y + 1) + ' → „Trimestre” → T1.' },
+    ];
+  }
+  const q4dueQ = () => 'alegi 4. Kalendervierteljahr';
+  function planView(p) {
+    const now = new Date(), y = now.getMonth() >= 10 ? now.getFullYear() : now.getFullYear() - 1, d = doneAll();
+    p.appendChild(el('div', 'font-size:12.5px;color:#5c5270;margin:4px 0 8px', 'Azi e ' + fmt(now) + '. Le iei de sus în jos și bifezi ce ai terminat. Prima nebifată e cea de acum.'));
+    let first = true;
+    planSteps(y).forEach((st, i) => {
+      const ok = !!d[st.k], cur = !ok && first; if (cur) first = false;
+      const c = el('div', 'border:' + (cur ? '2px solid #6d3fd1' : '1px solid #ece8f3') + ';border-radius:14px;padding:12px;margin:8px 0;background:' + (ok ? '#eefaf2' : cur ? '#f6f2ff' : '#fbf9ff') + (ok ? ';opacity:.75' : ''));
+      const h = el('label', 'display:flex;gap:10px;align-items:flex-start;cursor:pointer');
+      const cb = el('input', 'width:22px;height:22px;margin-top:2px;flex:none'); cb.type = 'checkbox'; cb.checked = ok; cb.onchange = () => { setDone(st.k, cb.checked); render(); };
+      const t = el('div'); t.append(el('div', 'font-size:11.5px;font-weight:700;color:' + (cur ? '#6d3fd1' : '#7a7290'), (cur ? '👉 ACUM · ' : '') + st.when), el('b', 'font-size:14.5px' + (ok ? ';text-decoration:line-through' : ''), (i + 1) + '. ' + st.title));
+      h.append(cb, t); c.appendChild(h);
+      if (!ok) c.appendChild(el('div', 'font-size:13px;line-height:1.5;color:#3c3350;margin:6px 0 0 32px', st.body));
+      p.appendChild(c);
+    });
+  }
   function manualForm(p) {
     uploadBox(p);
     p.appendChild(el('div', 'font-size:12.5px;color:#5c5270;margin:4px 0 8px', 'Ce nu știe aplicația din facturi. Se salvează pe acest telefon pentru anul ' + year + ' și intră automat în declarații (tab-ul „Final de an”).'));
@@ -342,11 +385,12 @@
     const years = [...new Set([String(year), ...recs().map((r) => String(r.paymentDate || r.date || '').slice(0, 4)).filter((s) => /^\d{4}$/.test(s))])].sort().reverse();
     const top = el('div', 'display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap');
     const sel = el('select', 'padding:8px;border-radius:10px'); years.forEach((y) => { const o = el('option', '', y); o.value = y; o.selected = String(year) === y; sel.appendChild(o); }); sel.onchange = () => { year = Number(sel.value); msg = ''; render(); }; top.appendChild(sel);
-    [['q', 'Trimestre'], ['y', 'Final de an'], ['m', '✍ Date de mână']].forEach(([k, t]) => { const b = el('button', 'padding:8px 10px;border-radius:999px;font:inherit;font-size:13px;font-weight:700;border:1px solid #6d3fd1;' + (tab === k ? 'background:#6d3fd1;color:#fff' : 'background:#fff;color:#6d3fd1'), t); b.type = 'button'; b.onclick = () => { tab = k; msg = ''; render(); }; top.appendChild(b); });
+    [['plan', '🗓 Ce urmează'], ['q', 'Trimestre'], ['y', 'Final de an'], ['m', '✍ Date de mână']].forEach(([k, t]) => { const b = el('button', 'padding:8px 10px;border-radius:999px;font:inherit;font-size:13px;font-weight:700;border:1px solid #6d3fd1;' + (tab === k ? 'background:#6d3fd1;color:#fff' : 'background:#fff;color:#6d3fd1'), t); b.type = 'button'; b.onclick = () => { tab = k; msg = ''; render(); }; top.appendChild(b); });
     p.appendChild(top);
     if (msg) p.appendChild(el('div', 'white-space:pre-wrap;font-size:13px;margin:6px 0;color:' + (/^✔/.test(msg) ? '#1b6e34' : '#8a5a00'), msg));
     if (!window.accYe) { p.appendChild(el('div', 'color:#b3261e', 'Calculul nu e disponibil în această versiune.')); return; }
-    if (tab === 'q') {
+    if (tab === 'plan') planView(p);
+    else if (tab === 'q') {
       p.appendChild(el('div', 'font-size:12.5px;color:#5c5270', 'Se depun la fiecare 3 luni, până pe 10 ale lunii de după trimestru. Pentru rectificare bifezi în script „Berichtigte Anmeldung”.'));
       [1, 2, 3, 4].forEach((q) => card(p, ustva(year, q)));
     } else if (tab === 'y') {
@@ -383,7 +427,7 @@
     ov.onclick = (e) => { if (e.target === ov) { ov.remove(); ov = null; } };
     document.body.appendChild(ov); render();
   }
-  window.accElster = { estAll, kvOf, open, ustva, ustYear, euer, anlageG, anlageN, anlageNW, vorsorge, kind, haupt, yearBase, estimate, tarif };
+  window.accElster = { planSteps, estAll, kvOf, open, ustva, ustYear, euer, anlageG, anlageN, anlageNW, vorsorge, kind, haupt, yearBase, estimate, tarif };
   new MutationObserver(() => {
     const m = document.querySelector('.menu-list');
     if (m && !m.querySelector('.tx-elster-entry')) {
