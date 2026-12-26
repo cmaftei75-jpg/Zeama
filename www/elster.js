@@ -16,7 +16,7 @@
   const man = (y) => loadAll()[y] || {};
   const saveMan = (y, k, v) => { const a = loadAll(); a[y] = { ...(a[y] || {}), [k]: v }; try { localStorage.setItem(MKEY, JSON.stringify(a)); } catch (e) {} };
   const MANUAL = [
-    { sec: '💼 Salariul (de pe Lohnsteuerbescheinigung)', hint: 'Foaia de la fostul angajator (vine până la sfârșitul lui februarie, sau o vezi în ELSTER la Belegabruf). Numărul rândului e scris pe foaie.' },
+    { id: 'n', sec: '💼 Lohnsteuerbescheinigung 1 (primul angajator)', hint: 'Foaia de la fostul angajator (vine până la sfârșitul lui februarie, sau o vezi în ELSTER la Belegabruf). Numărul rândului e scris pe foaie.' },
     { k: 'n_ag', t: 'Angajator (nume)', text: true },
     { k: 'n_zeit', t: 'Perioada (ex. 01.01.–28.02.)', text: true },
     { k: 'n_brutto', t: 'Rând 3 · Bruttoarbeitslohn' },
@@ -27,7 +27,7 @@
     { k: 'n_kv', t: 'Rând 25 · Arbeitnehmerbeiträge Krankenversicherung' },
     { k: 'n_pv', t: 'Rând 26 · Arbeitnehmerbeiträge Pflegeversicherung' },
     { k: 'n_av', t: 'Rând 27 · Arbeitnehmerbeiträge Arbeitslosenversicherung' },
-    { sec: '💼 Al doilea angajator (doar dacă ai a doua Lohnsteuerbescheinigung în anul ăsta)', hint: 'Dacă ai avut două locuri de muncă în același an, ai două foi. A doua o treci aici.' },
+    { id: 'n2', sec: '💼 Lohnsteuerbescheinigung 2 (al doilea angajator)', hint: 'Doar dacă ai avut două locuri de muncă în același an (două foi). Încarcă aici a doua foaie.' },
     { k: 'n2_ag', t: 'Al 2-lea angajator (nume)', text: true },
     { k: 'n2_brutto', t: 'Angajator 2 · Rând 3 Bruttoarbeitslohn' },
     { k: 'n2_lst', t: 'Angajator 2 · Rând 4 Lohnsteuer' },
@@ -36,23 +36,34 @@
     { k: 'n2_rv', t: 'Angajator 2 · Rând 23a Rentenversicherung' },
     { k: 'n2_kv', t: 'Angajator 2 · Rând 25 Krankenversicherung' },
     { k: 'n2_pv', t: 'Angajator 2 · Rând 26 Pflegeversicherung' },
-    { sec: '🏥 Krankengeld și drumul la muncă', hint: 'Krankengeld: de pe adeverința de la AOK (Leistungsbescheinigung). Km: o singură dată, nu dus-întors.' },
+    { k: 'n2_av', t: 'Angajator 2 · Rând 27 Arbeitslosenversicherung' },
+    { id: 'n3', sec: '💼 Lohnsteuerbescheinigung 3 (al treilea angajator)', hint: 'Doar dacă ai avut și un al treilea loc de muncă în același an.' },
+    { k: 'n3_ag', t: 'Al 3-lea angajator (nume)', text: true },
+    { k: 'n3_brutto', t: 'Angajator 3 · Rând 3 Bruttoarbeitslohn' },
+    { k: 'n3_lst', t: 'Angajator 3 · Rând 4 Lohnsteuer' },
+    { k: 'n3_soli', t: 'Angajator 3 · Rând 5 Solidaritätszuschlag' },
+    { k: 'n3_kist', t: 'Angajator 3 · Rând 6 Kirchensteuer' },
+    { k: 'n3_rv', t: 'Angajator 3 · Rând 23a Rentenversicherung' },
+    { k: 'n3_kv', t: 'Angajator 3 · Rând 25 Krankenversicherung' },
+    { k: 'n3_pv', t: 'Angajator 3 · Rând 26 Pflegeversicherung' },
+    { k: 'n3_av', t: 'Angajator 3 · Rând 27 Arbeitslosenversicherung' },
+    { id: 'kg', sec: '🏥 Krankengeld și drumul la muncă', hint: 'Krankengeld: de pe adeverința de la AOK (Leistungsbescheinigung). Km: o singură dată, nu dus-întors.' },
     { k: 'kgeld_amt', t: 'Krankengeld primit de la AOK cât ai fost în concediu medical (adeverința „Leistungsbescheinigung” de la AOK)' },
     { k: 'n_km', t: 'Km dus până la fostul loc de muncă (o singură dată, nu dus-întors)', int: true },
     { k: 'n_tage', t: 'Zile în care ai mers la muncă în perioada aceea', int: true },
     { k: 'n_wk', t: 'Alte cheltuieli de muncă (haine de lucru, sindicat, unelte). Motorina NU se trece separat: e inclusă în km.' },
-    { biz: true, sec: '🏥 AOK ca independent (cât ai plătit tu în anul ăsta)', hint: 'Din extrasul de cont sau din adeverința anuală AOK (Beitragsbescheinigung).' },
+    { id: 'aok', biz: true, sec: '🏥 AOK ca independent (cât ai plătit tu în anul ăsta)', hint: 'Din extrasul de cont sau din adeverința anuală AOK (Beitragsbescheinigung).' },
     { k: 'kv', t: 'Krankenversicherung plătită' },
     { k: 'pv', t: 'Pflegeversicherung plătită' },
     { k: 'kgeld', t: 'Ai drept la Krankengeld? (da/nu)', text: true },
-    { biz: true, sec: '🍽️ Diurnă (Verpflegungsmehraufwand)', hint: 'Zile cu curse departe de casă. Peste 8 ore: 14 €/zi. Zi de plecare sau sosire cu noapte afară: 14 €. Zi întreagă de 24 h afară: 28 €. Păstrează o listă cu datele (ți-o poate cere Finanzamt).' },
+    { id: 'd', noai: true, biz: true, sec: '🍽️ Diurnă (Verpflegungsmehraufwand)', hint: 'Zile cu curse departe de casă. Peste 8 ore: 14 €/zi. Zi de plecare sau sosire cu noapte afară: 14 €. Zi întreagă de 24 h afară: 28 €. Păstrează o listă cu datele (ți-o poate cere Finanzamt).' },
     { k: 'd8', t: 'Zile peste 8 h, plus zile de plecare/sosire', int: true },
     { k: 'd24', t: 'Zile întregi de 24 h', int: true },
-    { biz: true, sec: '🏛️ TVA la Finanzamt (din extrasul de cont)', hint: 'Tot ce ai plătit la Finanzamt pentru TVA în anul ăsta. Plata pentru T4 făcută până pe 10 ianuarie intră tot în anul ăsta (regula celor 10 zile).' },
+    { id: 'ust', biz: true, sec: '🏛️ TVA la Finanzamt (din extrasul de cont)', hint: 'Tot ce ai plătit la Finanzamt pentru TVA în anul ăsta. Plata pentru T4 făcută până pe 10 ianuarie intră tot în anul ăsta (regula celor 10 zile).' },
     { k: 'ust_paid', t: 'TVA plătit la Finanzamt (Kz 186)' },
     { k: 'ust_back', t: 'TVA primit înapoi de la Finanzamt (Kz 141)' },
     { k: 'vz_soll', t: 'Suma totală din cele 4 Voranmeldungen (Vorauszahlungssoll)' },
-    { sec: '👩 Soția (doar dacă depuneți împreună)', hint: 'De pe Lohnsteuerbescheinigung a soției și de pe hârtia de la Elterngeld. Poți încărca pozele sus, cu „Al soției”.' },
+    { id: 'w', who: 'w', sec: '👩 Soția (doar dacă depuneți împreună)', hint: 'De pe Lohnsteuerbescheinigung a soției și de pe hârtia de la Elterngeld.' },
     { k: 'w_brutto', t: 'Soția · Rând 3 Bruttoarbeitslohn' },
     { k: 'w_lst', t: 'Soția · Rând 4 Lohnsteuer' },
     { k: 'w_soli', t: 'Soția · Rând 5 Solidaritätszuschlag' },
@@ -62,13 +73,14 @@
     { k: 'w_km', t: 'Soția · km dus până la muncă', int: true },
     { k: 'w_tage', t: 'Soția · zile la muncă', int: true },
     { k: 'w_eg', t: 'Elterngeld / Mutterschaftsgeld primit în anul ăsta' },
-    { sec: '👶 Copil și familie', hint: 'Pentru Anlage Kind și Hauptvordruck.' },
+    { id: 'kid', sec: '👶 Copil și familie', hint: 'Pentru Anlage Kind și Hauptvordruck.' },
     { k: 'kind_name', t: 'Prenumele copilului', text: true },
     { k: 'kind_geb', t: 'Data nașterii copilului (ZZ.LL.AAAA)', text: true },
     { k: 'kgeld_rec', t: 'Kindergeld primit în anul ăsta' },
     { k: 'zus', t: 'Declarație comună cu soția? (da/nu)', text: true },
   ];
 
+  const SECKEYS = (() => { const o = {}; let cur = null; MANUAL.forEach((f) => { if (f.sec) { cur = f.id; o[cur] = []; } else if (cur) o[cur].push(f.k); }); return o; })();
   // ---------- calcule ----------
   // AOK / asigurarea de sănătate NU e cheltuială a firmei: o scoatem din EÜR și o folosim la Vorsorgeaufwand
   const AOK_RE = /\bAOK\b|Krankenkasse|Krankenversicherung|Pflegeversicherung|Kranken- und Pflege/i;
@@ -113,18 +125,18 @@
     const b = yearBase(y), m = b.m, E = (k) => cents(m[k]) / 100, z = yes(m.zus);
     const perKm = (km) => y <= 2025 ? Math.min(km, 20) * 0.30 + Math.max(0, km - 20) * 0.38 : km * 0.38;
     const wk = (br, km, tage, extra) => br > 0 ? Math.max(1230, perKm(parseInt(km, 10) || 0) * (parseInt(tage, 10) || 0) + extra) : 0;
-    const biz = bizYear(y), brutto = E('n_brutto') + E('n2_brutto');
+    const biz = bizYear(y), brutto = E('n_brutto') + E('n2_brutto') + E('n3_brutto');
     const me = brutto - wk(brutto, m.n_km, m.n_tage, E('n_wk'));
     const wife = z ? E('w_brutto') - wk(E('w_brutto'), m.w_km, m.w_tage, 0) : 0;
     const kvp = kvOf(y);
-    const vors = E('n_rv') + E('n_kv') + E('n_pv') + E('n2_rv') + E('n2_kv') + E('n2_pv') + (biz ? kvp.kv / 100 * (yes(m.kgeld) ? 0.96 : 1) + kvp.pv / 100 : 0) + (z ? E('w_rv') + E('w_kv') + E('w_pv') : 0);
+    const vors = E('n_rv') + E('n_kv') + E('n_pv') + E('n2_rv') + E('n2_kv') + E('n2_pv') + E('n3_rv') + E('n3_kv') + E('n3_pv') + (biz ? kvp.kv / 100 * (yes(m.kgeld) ? 0.96 : 1) + kvp.pv / 100 : 0) + (z ? E('w_rv') + E('w_kv') + E('w_pv') : 0);
     const income = (biz ? Math.max(0, b.profit / 100) : 0) + me + wife;
     const zve = Math.max(0, income - vors - (z ? 72 : 36));
     const eg = (z ? E('w_eg') : 0) + E('kgeld_amt');
     const base = z ? 2 * tarif(zve / 2, y) : tarif(zve, y);
     let tax = base;
     if (eg > 0 && zve > 0) { const t2 = z ? 2 * tarif((zve + eg) / 2, y) : tarif(zve + eg, y); tax = Math.floor(zve * t2 / (zve + eg)); }
-    const withheld = E('n_lst') + E('n_soli') + E('n2_lst') + E('n2_soli') + (z ? E('w_lst') + E('w_soli') : 0);
+    const withheld = E('n_lst') + E('n_soli') + E('n2_lst') + E('n2_soli') + E('n3_lst') + E('n3_soli') + (z ? E('w_lst') + E('w_soli') : 0);
     return { zve, tax, withheld, diff: withheld - tax, profit: biz ? b.profit / 100 : 0, vors, z, biz };
   }
   const it = (kz, match, value, label) => ({ kz: kz ? String(kz) : '', match: match || '', value: value == null ? '' : String(value), label });
@@ -195,7 +207,7 @@
       app: 'accountable', v: 2, form: 'n', year: y, period: 'Jahr', title: 'Anlage N ' + y + (bizYear(y) ? ' (salariul de dinainte de firmă)' : ' (salariul)'), due: '31.07.' + (y + 1),
       where: ['În Einkommensteuererklärung ' + y + ' bifezi „Anlage N”.', 'Sfat: la început alege „Belegabruf” (datele trimise de angajator și AOK). ELSTER poate încărca singur Lohnsteuerbescheinigung. Atunci verifici doar cifrele.', 'Pagina „Angaben zum Arbeitslohn”: ' + STEPS.script, 'Pagina „Werbungskosten”: drumul la fostul loc de muncă (Entfernungspauschale), dacă e cazul.'],
       items: [it('', 'Bruttoarbeitslohn', p('n_brutto'), 'Rând 3 Brutto'), it('', 'Arbeitstage|Arbeitstagen', m.n_tage || '', 'Zile la muncă'), it('', 'einfache Entfernung|Entfernung', m.n_km || '', 'Km dus (o singură dată)'), it('', 'Weitere Werbungskosten|Sonstige Werbungskosten|Arbeitsmittel', p('n_wk'), 'Alte cheltuieli de muncă'), it('', 'Einbehaltene Lohnsteuer|Lohnsteuer', p('n_lst'), 'Rând 4 Lohnsteuer'), it('', 'Solidaritätszuschlag', p('n_soli'), 'Rând 5 Soli'), it('', 'Kirchensteuer', p('n_kist'), 'Rând 6 Kirchensteuer')].filter((x) => x.value),
-      todo: [todo('Arbeitgeber|Zeitraum|Dauer', 'angajator ' + (m.n_ag || '…') + ', perioada ' + (m.n_zeit || '…')), todo('eTIN|Identifikationsnummer', 'de pe Lohnsteuerbescheinigung'), todo('Tätigkeitsstätte|Ort der', 'adresa fostului loc de muncă'), ...(m.n2_brutto ? [todo('weiteren Dienstverhältnis|weitere Lohnsteuerbescheinigung|zweites', 'al doilea angajator (' + (m.n2_ag || '…') + '): Brutto ' + ct(cents(m.n2_brutto)) + ', Lohnsteuer ' + ct(cents(m.n2_lst)) + '. Cu Belegabruf vine singur.')] : []), todo('Verkehrsmittel|PKW|Pkw', 'cu ce mergeai la muncă (Pkw)'), ...(m.n_km ? [] : [todo('Entfernung|Arbeitstage', 'km până la fostul loc de muncă și zile lucrate (opțional, dar îți aduce bani)')])],
+      todo: [todo('Arbeitgeber|Zeitraum|Dauer', 'angajator ' + (m.n_ag || '…') + ', perioada ' + (m.n_zeit || '…')), todo('eTIN|Identifikationsnummer', 'de pe Lohnsteuerbescheinigung'), todo('Tätigkeitsstätte|Ort der', 'adresa fostului loc de muncă'), ...(m.n2_brutto ? [todo('weiteren Dienstverhältnis|weitere Lohnsteuerbescheinigung|zweites', 'al doilea angajator (' + (m.n2_ag || '…') + '): Brutto ' + ct(cents(m.n2_brutto)) + ', Lohnsteuer ' + ct(cents(m.n2_lst)) + '. Cu Belegabruf vine singur.')] : []), ...(m.n3_brutto ? [todo('weiteren Dienstverhältnis|weitere Lohnsteuerbescheinigung|drittes', 'al treilea angajator (' + (m.n3_ag || '…') + '): Brutto ' + ct(cents(m.n3_brutto)) + ', Lohnsteuer ' + ct(cents(m.n3_lst)) + '. Cu Belegabruf vine singur.')] : []), todo('Verkehrsmittel|PKW|Pkw', 'cu ce mergeai la muncă (Pkw)'), ...(m.n_km ? [] : [todo('Entfernung|Arbeitstage', 'km până la fostul loc de muncă și zile lucrate (opțional, dar îți aduce bani)')])],
       missing: needs(m, ['n_brutto', 'n_lst']) ? ['Salariul (Lohnsteuerbescheinigung)'] : [],
     };
   }
@@ -305,9 +317,10 @@
     }
     return out;
   }
-  async function readDocs(files, who) {
+  async function readDocs(files, secId) {
     if (typeof window.accLn !== 'function') throw new Error('Asistentul AI nu e disponibil. Pune o cheie API în Setări.');
-    const keys = MANUAL.filter((f) => f.k && (who === 'w' ? /^w_|^kind_|^kgeld_rec$/.test(f.k) : !/^w_/.test(f.k)));
+    const sec = MANUAL.find((f) => f.id === secId) || {}, who = sec.who || 'me';
+    const keys = MANUAL.filter((f) => f.k && (SECKEYS[secId] || []).includes(f.k));
     const imgs = []; for (const f of files) imgs.push(...(await toImages(f)));
     if (!imgs.length) throw new Error('Nu am găsit nicio pagină de citit.');
     const schema = { type: 'object', properties: { docs: { type: 'array', items: { type: 'string' } }, fields: { type: 'object' }, notes: { type: 'string' } }, required: ['docs', 'fields'] };
@@ -315,27 +328,39 @@
       + 'Return JSON {docs:[short names of the documents you recognised], fields:{key:value}, notes:"short note in Romanian"}. Only use these keys, and only when the value is clearly printed: '
       + keys.map((f) => f.k + ' = ' + f.t).join('; ')
       + '. Amounts as plain numbers with comma decimals (e.g. "12345,67"), without €. For the Lohnsteuerbescheinigung, "Rând N" means the numbered line N on that form. Dates as DD.MM.YYYY. Never invent values; leave out what is not on the documents.'
-      + (who === 'w' ? ' These documents belong to the spouse.' : ' These documents belong to the main person (the user).');
+      + (who === 'w' ? ' These documents belong to the spouse.' : ' These documents belong to the main person (the user).') + ' Section: ' + sec.sec + '.';
     const r = await window.accLn({ json: true, schema, maxTokens: 4000, messages: [{ role: 'system', content: sys }, { role: 'user', content: [{ type: 'text', text: 'Citește documentele și completează câmpurile.' }, ...imgs.map((u) => ({ type: 'image_url', image_url: { url: u } }))] }] });
     let d; try { d = typeof r.content === 'string' ? JSON.parse(r.content.replace(/^```(?:json)?\s*|\s*```$/g, '')) : r.content; } catch (e) { throw new Error('AI-ul nu a răspuns clar. Încearcă din nou sau cu o poză mai clară.'); }
     const ok = new Set(keys.map((f) => f.k)), set = [];
     Object.entries((d && d.fields) || {}).forEach(([k, v]) => { if (ok.has(k) && v != null && String(v).trim()) { saveMan(year, k, String(v).trim()); set.push(MANUAL.find((f) => f.k === k).t + ': ' + String(v).trim()); } });
     return { docs: (d && d.docs) || [], set, notes: (d && d.notes) || '' };
   }
-  function uploadBox(p) {
-    const box = el('div', 'border:2px dashed #6d3fd1;border-radius:14px;padding:12px;margin:6px 0 10px;background:#f6f2ff');
-    box.append(el('b', '', '📷 Încarcă documente: AI-ul le citește și completează singur'), el('div', 'font-size:12px;color:#5c5270;margin:4px 0 8px', 'Poze sau PDF: Lohnsteuerbescheinigung, adeverința anuală AOK, Elterngeld, Kindergeld, extras cu plățile la Finanzamt. Verifică apoi cifrele mai jos.'));
-    const who = el('select', 'padding:8px;border-radius:10px;margin-right:6px'); [['me', 'Ale mele'], ['w', 'Ale soției']].forEach(([v, t]) => { const o = el('option', '', t); o.value = v; who.appendChild(o); });
-    const inp = el('input'); inp.type = 'file'; inp.multiple = true; inp.accept = 'image/*,application/pdf'; inp.style.display = 'none';
-    const b = el('button', 'padding:10px 14px;border-radius:12px;border:0;background:#6d3fd1;color:#fff;font:inherit;font-weight:700', '📎 Alege poze / PDF'); b.type = 'button'; b.onclick = () => inp.click();
-    const st = el('div', 'font-size:12.5px;margin-top:8px;white-space:pre-wrap');
-    inp.onchange = async () => {
-      const files = [...inp.files]; inp.value = ''; if (!files.length) return;
-      st.style.color = '#5c5270'; st.textContent = '⏳ Citesc ' + files.length + ' fișier(e)…'; b.disabled = true;
-      try { const r = await readDocs(files, who.value); msg = r.set.length ? '✔ Am citit: ' + (r.docs.join(', ') || 'documentele') + '\n' + r.set.join('\n') + (r.notes ? '\nℹ ' + r.notes : '') : '⚠ N-am găsit cifre de completat în documente.' + (r.notes ? ' ' + r.notes : ''); render(); }
-      catch (e) { st.style.color = '#b3261e'; st.textContent = '⚠ ' + (e && e.message || e); b.disabled = false; }
-    };
-    box.append(who, b, inp, st); p.appendChild(box);
+  function secButtons(box, f) {
+    const row = el('div', 'display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px');
+    const st = el('div', 'font-size:12.5px;white-space:pre-wrap;width:100%');
+    if (!f.noai) {
+      const inp = el('input'); inp.type = 'file'; inp.multiple = true; inp.accept = 'image/*,application/pdf'; inp.style.display = 'none';
+      const b = el('button', 'padding:9px 12px;border-radius:10px;border:0;background:#6d3fd1;color:#fff;font:inherit;font-size:13px;font-weight:700', '📎 Încarcă poză / PDF'); b.type = 'button'; b.onclick = () => inp.click();
+      inp.onchange = async () => {
+        const files = [...inp.files]; inp.value = ''; if (!files.length) return;
+        st.style.color = '#5c5270'; st.textContent = '⏳ AI-ul citește ' + files.length + ' fișier(e)…'; b.disabled = true;
+        try { const r = await readDocs(files, f.id); msg = r.set.length ? '✔ ' + f.sec + ' · am citit: ' + (r.docs.join(', ') || 'documentul') + '\n' + r.set.join('\n') + (r.notes ? '\nℹ ' + r.notes : '') + '\nVerifică cifrele cu hârtia.' : '⚠ N-am găsit cifre pentru „' + f.sec + '”.' + (r.notes ? ' ' + r.notes : ''); render(); }
+        catch (e) { st.style.color = '#b3261e'; st.textContent = '⚠ ' + (e && e.message || e); b.disabled = false; }
+      };
+      row.append(b, inp);
+    }
+    const keys = SECKEYS[f.id] || [], m = man(year), filled = keys.filter((k) => String(m[k] || '').trim()).length;
+    if (filled) {
+      const d = el('button', 'padding:9px 12px;border-radius:10px;border:1px solid #c62828;background:#fff;color:#c62828;font:inherit;font-size:13px;font-weight:700', '🗑 Șterge (' + filled + ')'); d.type = 'button';
+      d.onclick = () => { if (!window.confirm('Ștergi datele din „' + f.sec + '” pentru ' + year + '?')) return; const a = loadAll(); a[year] = { ...(a[year] || {}) }; keys.forEach((k) => delete a[year][k]); try { localStorage.setItem(MKEY, JSON.stringify(a)); } catch (e) {} msg = '🗑 Am șters: ' + f.sec; render(); };
+      row.appendChild(d);
+    }
+    row.appendChild(st); box.appendChild(row);
+  }
+  function copyAllBox(p) {
+    const b = el('button', 'width:100%;margin:4px 0 8px;padding:12px;border-radius:12px;border:0;background:#1b8a4a;color:#fff;font:inherit;font-weight:800', '📋 Copiază pentru ELSTER (toată Einkommensteuer ' + year + ')'); b.type = 'button';
+    b.onclick = async () => { msg = (await copy(estAll(year))) ? '✔ Copiat: toată Einkommensteuer ' + year + '. În ELSTER deschizi pe rând fiecare parte și apeși „⬇ Completează”.' : '⚠ Nu am putut copia.'; render(); };
+    p.appendChild(b);
   }
   // ---------- plan: ce faci și când ----------
   const DKEY = 'accountable-elster-done';
@@ -399,14 +424,14 @@
       estForms(year).forEach((f) => card(p, f(year)));
   }
   function manualForm(p) {
-    uploadBox(p);
+    p.appendChild(el('div', 'font-size:12.5px;background:#f6f2ff;border-radius:12px;padding:10px;margin:4px 0;line-height:1.45', 'Fiecare document are butonul lui: „📎 Încarcă” la Lohnsteuerbescheinigung 1, alt buton la a 2-a etc. Dacă AI-ul a citit greșit: „🗑 Șterge” și încarci din nou (sau corectezi cifra cu mâna). La final: butonul verde de jos.'));
     p.appendChild(el('div', 'font-size:12.5px;color:#5c5270;margin:4px 0 8px', 'Ce nu știe aplicația din facturi. Se salvează pe acest telefon pentru anul ' + year + ' și intră automat în declarații (tab-ul „Final de an”).'));
     const m = man(year); let box = null, skip = false; const biz = bizYear(year);
     MANUAL.forEach((f) => {
       if (f.sec) skip = !!f.biz && !biz;
       if (skip) return;
       if (f.sec) {
-        box = el('div', 'border:1px solid #ece8f3;border-radius:14px;padding:12px;margin:8px 0;background:#fbf9ff'); box.append(el('b', '', f.sec), el('div', 'font-size:12px;color:#7a7290;margin:4px 0 6px', f.hint)); p.appendChild(box);
+        box = el('div', 'border:1px solid #ece8f3;border-radius:14px;padding:12px;margin:8px 0;background:#fbf9ff'); box.append(el('b', '', f.sec), el('div', 'font-size:12px;color:#7a7290;margin:4px 0 6px', f.hint)); p.appendChild(box); secButtons(box, f);
         if (/^🏥/.test(f.sec)) { const yb = yearBase(year); box.appendChild(el('div', 'font-size:12.5px;border-radius:10px;padding:8px;margin:4px 0;' + (yb.aokN ? 'background:#fff8e6;color:#5a4300' : 'background:#eefaf2;color:#1b6e34'), yb.aokN ? '⚠ Am găsit ' + yb.aokN + ' plăți AOK puse la cheltuieli (total ' + show(yb.aok) + '). Asigurarea de sănătate NU e cheltuială a firmei, așa că NU le-am pus în EÜR: le folosesc aici, o singură dată. Dacă scrii mai jos suma de pe adeverința AOK, folosesc doar suma ta (nu se adună de două ori).' : '✔ Nu ai plăți AOK la cheltuieli. Bine așa: AOK se trece doar aici, nu la cheltuielile firmei.')); }
         return;
       }
@@ -420,6 +445,7 @@
         updDiurna();
       }
     });
+    copyAllBox(p);
   }
   function render() {
     if (!ov) return; const p = ov.firstChild; p.textContent = ''; updDiurna = () => {};
