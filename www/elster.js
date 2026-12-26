@@ -27,6 +27,7 @@
     { k: 'n_kv', t: 'Rând 25 · Arbeitnehmerbeiträge Krankenversicherung' },
     { k: 'n_pv', t: 'Rând 26 · Arbeitnehmerbeiträge Pflegeversicherung' },
     { k: 'n_av', t: 'Rând 27 · Arbeitnehmerbeiträge Arbeitslosenversicherung' },
+    { k: 'kgeld_amt', t: 'Krankengeld primit de la AOK cât ai fost în concediu medical (adeverința „Leistungsbescheinigung” de la AOK)' },
     { k: 'n_km', t: 'Km dus până la fostul loc de muncă (o singură dată, nu dus-întors)', int: true },
     { k: 'n_tage', t: 'Zile în care ai mers la muncă în perioada aceea', int: true },
     { k: 'n_wk', t: 'Alte cheltuieli de muncă (haine de lucru, sindicat, unelte). Motorina NU se trece separat: e inclusă în km.' },
@@ -59,10 +60,16 @@
   ];
 
   // ---------- calcule ----------
+  // AOK / asigurarea de sănătate NU e cheltuială a firmei: o scoatem din EÜR și o folosim la Vorsorgeaufwand
+  const AOK_RE = /\bAOK\b|Krankenkasse|Krankenversicherung|Pflegeversicherung|Kranken- und Pflege/i;
+  const kvOf = (y) => { const m = man(y); if (String(m.kv || '').trim()) return { kv: cents(m.kv), pv: cents(m.pv), from: 'manual' }; const b = yearBase(y); return b.aok ? { kv: b.aok, pv: 0, from: 'app' } : { kv: 0, pv: cents(m.pv), from: '' }; };
   function yearBase(y) {
     const all = recs();
     const rev = all.filter((r) => r.kind === 'revenue' && r.status === 'paid' && inYear(r.paymentDate, y));
-    const exp = all.filter((r) => r.kind === 'expense' && r.status === 'paid' && inYear(r.paymentDate, y));
+    const expAll = all.filter((r) => r.kind === 'expense' && r.status === 'paid' && inYear(r.paymentDate, y));
+    const isAok = (r) => AOK_RE.test([r.name, r.description, r.category].filter(Boolean).join(' '));
+    const aokRecs = expAll.filter(isAok), exp = expAll.filter((r) => !isAok(r));
+    const aok = aokRecs.reduce((s, r) => s + (Number(r.gross) || 0), 0);
     const net = rev.reduce((s, r) => s + ke(r).net, 0), out = rev.reduce((s, r) => s + ke(r).vat, 0);
     const byCat = {}; let vst = 0;
     exp.forEach((r) => { const a = ke(r), c = r.category || 'Other business costs'; byCat[c] = (byCat[c] || 0) + a.deductible; vst += a.credit; });
@@ -72,7 +79,7 @@
     const m = man(y), verpf = (parseInt(m.d8, 10) || 0) * 1400 + (parseInt(m.d24, 10) || 0) * 2800;
     const paid = cents(m.ust_paid), back = cents(m.ust_back);
     const profit = net + out + back - sub - rest - vst - paid - verpf;
-    return { net, out, sub, rest, vst, byCat, verpf, paid, back, profit, m };
+    return { net, out, sub, rest, vst, byCat, verpf, paid, back, profit, m, aok, aokN: aokRecs.length };
   }
   // estimare impozit pe venit (tarif 2026, aproximativ)
   function tarif(x) {
@@ -88,10 +95,11 @@
     const wk = (br, km, tage, extra) => br > 0 ? Math.max(1230, (parseInt(km, 10) || 0) * (parseInt(tage, 10) || 0) * 0.38 + extra) : 0;
     const me = E('n_brutto') - wk(E('n_brutto'), m.n_km, m.n_tage, E('n_wk'));
     const wife = z ? E('w_brutto') - wk(E('w_brutto'), m.w_km, m.w_tage, 0) : 0;
-    const vors = E('n_rv') + E('n_kv') + E('n_pv') + E('kv') * (yes(m.kgeld) ? 0.96 : 1) + E('pv') + (z ? E('w_rv') + E('w_kv') + E('w_pv') : 0);
+    const kvp = kvOf(y);
+    const vors = E('n_rv') + E('n_kv') + E('n_pv') + kvp.kv / 100 * (yes(m.kgeld) ? 0.96 : 1) + kvp.pv / 100 + (z ? E('w_rv') + E('w_kv') + E('w_pv') : 0);
     const income = Math.max(0, b.profit / 100) + me + wife;
     const zve = Math.max(0, income - vors - (z ? 72 : 36));
-    const eg = z ? E('w_eg') : 0;
+    const eg = (z ? E('w_eg') : 0) + E('kgeld_amt');
     const base = z ? 2 * tarif(zve / 2) : tarif(zve);
     let tax = base;
     if (eg > 0 && zve > 0) { const t2 = z ? 2 * tarif((zve + eg) / 2) : tarif(zve + eg); tax = Math.floor(zve * t2 / (zve + eg)); }
@@ -166,7 +174,7 @@
       app: 'accountable', v: 2, form: 'n', year: y, period: 'Jahr', title: 'Anlage N ' + y + ' (salariul de dinainte de firmă)', due: '31.07.' + (y + 1),
       where: ['În Einkommensteuererklärung ' + y + ' bifezi „Anlage N”.', 'Sfat: la început alege „Belegabruf” (datele trimise de angajator și AOK). ELSTER poate încărca singur Lohnsteuerbescheinigung. Atunci verifici doar cifrele.', 'Pagina „Angaben zum Arbeitslohn”: ' + STEPS.script, 'Pagina „Werbungskosten”: drumul la fostul loc de muncă (Entfernungspauschale), dacă e cazul.'],
       items: [it('', 'Bruttoarbeitslohn', p('n_brutto'), 'Rând 3 Brutto'), it('', 'Arbeitstage|Arbeitstagen', m.n_tage || '', 'Zile la muncă'), it('', 'einfache Entfernung|Entfernung', m.n_km || '', 'Km dus (o singură dată)'), it('', 'Weitere Werbungskosten|Sonstige Werbungskosten|Arbeitsmittel', p('n_wk'), 'Alte cheltuieli de muncă'), it('', 'Einbehaltene Lohnsteuer|Lohnsteuer', p('n_lst'), 'Rând 4 Lohnsteuer'), it('', 'Solidaritätszuschlag', p('n_soli'), 'Rând 5 Soli'), it('', 'Kirchensteuer', p('n_kist'), 'Rând 6 Kirchensteuer')].filter((x) => x.value),
-      todo: [todo('Arbeitgeber|Zeitraum|Dauer', 'angajator ' + (m.n_ag || '…') + ', perioada ' + (m.n_zeit || '…')), todo('eTIN|Identifikationsnummer', 'de pe Lohnsteuerbescheinigung'), todo('Tätigkeitsstätte|Ort der', 'adresa fostului loc de muncă'), todo('Verkehrsmittel|PKW|Pkw', 'cu ce mergeai la muncă (Pkw)'), ...(m.n_km ? [] : [todo('Entfernung|Arbeitstage', 'km până la fostul loc de muncă și zile lucrate')])],
+      todo: [todo('Arbeitgeber|Zeitraum|Dauer', 'angajator ' + (m.n_ag || '…') + ', perioada ' + (m.n_zeit || '…')), todo('eTIN|Identifikationsnummer', 'de pe Lohnsteuerbescheinigung'), todo('Tätigkeitsstätte|Ort der', 'adresa fostului loc de muncă'), todo('Verkehrsmittel|PKW|Pkw', 'cu ce mergeai la muncă (Pkw)'), ...(m.n_km ? [] : [todo('Entfernung|Arbeitstage', 'km până la fostul loc de muncă și zile lucrate (opțional, dar îți aduce bani)')])],
       missing: needs(m, ['n_brutto', 'n_lst']) ? ['Salariul (Lohnsteuerbescheinigung)'] : [],
     };
   }
@@ -185,9 +193,9 @@
     return {
       app: 'accountable', v: 2, form: 'vorsorge', year: y, period: 'Jahr', title: 'Anlage Vorsorgeaufwand ' + y + ' (AOK, pensie)', due: '31.07.' + (y + 1),
       where: ['În Einkommensteuererklärung ' + y + ' bifezi „Anlage Vorsorgeaufwand”.', 'Partea de salariu (rândurile 23a–27) vine de obicei singură prin Belegabruf.', 'Pagina „Beiträge zur inländischen gesetzlichen Kranken- und Pflegeversicherung” (fără angajator): ' + STEPS.script, 'Dacă ai Krankengeld, bifezi că ai drept la Krankengeld: ELSTER scade singur 4 %.'],
-      items: [it('', 'Arbeitnehmeranteil.*Rentenversicherung|Rentenversicherung.*Arbeitnehmer', p('n_rv'), 'RV din salariu'), it('', 'Beiträge zur (inländischen )?gesetzlichen Krankenversicherung', p('kv'), 'Krankenversicherung AOK'), it('', 'Beiträge zur (inländischen )?sozialen Pflegeversicherung|gesetzlichen Pflegeversicherung', p('pv'), 'Pflegeversicherung AOK'), it('', 'Arbeitslosenversicherung', p('n_av'), 'AV din salariu')].filter((x) => x.value),
+      items: [it('', 'Arbeitnehmeranteil.*Rentenversicherung|Rentenversicherung.*Arbeitnehmer', p('n_rv'), 'RV din salariu'), it('', 'Beiträge zur (inländischen )?gesetzlichen Krankenversicherung', kvOf(y).kv ? ct(kvOf(y).kv) : '', kvOf(y).from === 'app' ? 'AOK (din cheltuielile din aplicație, KV+PV împreună)' : 'Krankenversicherung AOK'), it('', 'Beiträge zur (inländischen )?sozialen Pflegeversicherung|gesetzlichen Pflegeversicherung', kvOf(y).pv ? ct(kvOf(y).pv) : '', 'Pflegeversicherung AOK'), it('', 'Arbeitslosenversicherung', p('n_av'), 'AV din salariu')].filter((x) => x.value),
       todo: [todo('Krankengeld', yes(m.kgeld) ? 'ai drept la Krankengeld: bifezi DA' : 'răspunzi dacă ai drept la Krankengeld'), todo('Wahlleistungen|Zusatzversicherung', 'dacă nu ai asigurare privată suplimentară, lași gol')],
-      missing: needs(m, ['kv', 'pv']) ? ['Contribuții AOK'] : [],
+      missing: kvOf(y).from === 'manual' ? [] : [kvOf(y).from === 'app' ? 'Împărțirea AOK pe KV și PV (după adeverința AOK)' : 'Contribuții AOK'],
     };
   }
   function kind(y) {
@@ -204,12 +212,19 @@
     const m = man(y), z = yes(m.zus);
     return {
       app: 'accountable', v: 2, form: 'haupt', year: y, period: 'Jahr', title: 'Einkommensteuererklärung ' + y + ' · Hauptvordruck (date personale)', due: '31.07.' + (y + 1),
-      where: [STEPS.start, STEPS.forms, 'Alegi „Einkommensteuer” → „Einkommensteuererklärung ' + y + '”. Recomandat: „Belegabruf” / „mit Datenübernahme” (ELSTER încarcă singur salariul, AOK, datele personale).', 'Bifezi Anlagen: G, EÜR, N, Vorsorgeaufwand, Kind' + (z ? ' (și pentru soție, dacă a avut venituri)' : '') + '.', 'Hauptvordruck: date personale, ' + (z ? 'Zusammenveranlagung cu soția, ' : '') + 'contul bancar. ' + STEPS.script, 'Elterngeld primit se trece la „Lohn-/Entgeltersatzleistungen”.', 'Apoi treci pe rând prin Anlage EÜR, G, N, Vorsorgeaufwand, Kind (cardurile de mai jos).', STEPS.send],
-      items: [],
+      where: [STEPS.start, STEPS.forms, 'Alegi „Einkommensteuer” → „Einkommensteuererklärung ' + y + '”. Recomandat: „Belegabruf” / „mit Datenübernahme” (ELSTER încarcă singur salariul, AOK, datele personale).', 'Bifezi Anlagen: G, EÜR, N, Vorsorgeaufwand, Kind' + (z ? ' (și pentru soție, dacă a avut venituri)' : '') + '.', 'Hauptvordruck: date personale, ' + (z ? 'Zusammenveranlagung cu soția, ' : '') + 'contul bancar. ' + STEPS.script, 'Krankengeld de la AOK (și Elterngeld) se trece la „Sonstige Angaben und Anträge” → „Einkommensersatzleistungen”. Nu se impozitează, doar mărește puțin procentul. Cu Belegabruf vine de obicei singur.', 'Apoi treci pe rând prin Anlage EÜR, G, N, Vorsorgeaufwand, Kind (cardurile de mai jos).', STEPS.send],
+      items: [it('', 'Einkommensersatzleistungen|Krankengeld', m.kgeld_amt ? ct(cents(m.kgeld_amt)) : '', 'Krankengeld de la AOK (Sonstige Angaben → Einkommensersatzleistungen)')].filter((x) => x.value),
       todo: [todo('Religion|Konfession', 'religia (sau „VD” = fără Kirchensteuer)'), todo('IBAN', 'contul unde vrei banii înapoi'), todo('Veranlagungsart|Zusammenveranlagung', z ? 'Zusammenveranlagung' : 'alegi felul declarației'), todo('Elterngeld|Entgeltersatzleistungen', 'Elterngeld / Krankengeld primit, dacă e cazul'), todo('Telefonnummer', 'telefonul (opțional)')],
+      missing: String(m.kgeld_amt || '').trim() ? [] : ['Krankengeld primit de la AOK (dacă ai primit)'],
     };
   }
 
+  const PAGES = { haupt: 'Hauptvordruck|ESt 1 A|Allgemeine Angaben|Sonstige Angaben', euer: 'Anlage EÜR|Einnahmenüberschussrechnung', g: 'Anlage G\\b|Einkünfte aus Gewerbebetrieb', n: 'Anlage N\\b|Einkünfte aus nichtselbständiger', nw: 'Anlage N\\b.*(Ehefrau|Person B)|(Ehefrau|Person B).*Anlage N\\b', vorsorge: 'Vorsorgeaufwand', kind: 'Anlage Kind' };
+  function estAll(y) {
+    const fs = [haupt, euer, anlageG, anlageN, ...(yes(man(y).zus) ? [anlageNW] : []), vorsorge, kind].map((f) => f(y));
+    return { app: 'accountable', v: 2, form: 'est', year: y, period: 'Jahr', berichtigbar: false, title: 'Einkommensteuererklärung ' + y + ' (toate părțile)',
+      parts: fs.map((d) => ({ key: d.form, title: d.title, page: PAGES[d.form] || '', items: d.items, todo: d.todo })) };
+  }
   // ---------- copiere ----------
   async function copy(pkg) {
     const text = 'ACCOUNTABLE-ELSTER ' + JSON.stringify(pkg);
@@ -304,7 +319,11 @@
     p.appendChild(el('div', 'font-size:12.5px;color:#5c5270;margin:4px 0 8px', 'Ce nu știe aplicația din facturi. Se salvează pe acest telefon pentru anul ' + year + ' și intră automat în declarații (tab-ul „Final de an”).'));
     const m = man(year); let box = null;
     MANUAL.forEach((f) => {
-      if (f.sec) { box = el('div', 'border:1px solid #ece8f3;border-radius:14px;padding:12px;margin:8px 0;background:#fbf9ff'); box.append(el('b', '', f.sec), el('div', 'font-size:12px;color:#7a7290;margin:4px 0 6px', f.hint)); p.appendChild(box); return; }
+      if (f.sec) {
+        box = el('div', 'border:1px solid #ece8f3;border-radius:14px;padding:12px;margin:8px 0;background:#fbf9ff'); box.append(el('b', '', f.sec), el('div', 'font-size:12px;color:#7a7290;margin:4px 0 6px', f.hint)); p.appendChild(box);
+        if (/^🏥/.test(f.sec)) { const yb = yearBase(year); box.appendChild(el('div', 'font-size:12.5px;border-radius:10px;padding:8px;margin:4px 0;' + (yb.aokN ? 'background:#fff8e6;color:#5a4300' : 'background:#eefaf2;color:#1b6e34'), yb.aokN ? '⚠ Am găsit ' + yb.aokN + ' plăți AOK puse la cheltuieli (total ' + show(yb.aok) + '). Asigurarea de sănătate NU e cheltuială a firmei, așa că NU le-am pus în EÜR: le folosesc aici, o singură dată. Dacă scrii mai jos suma de pe adeverința AOK, folosesc doar suma ta (nu se adună de două ori).' : '✔ Nu ai plăți AOK la cheltuieli. Bine așa: AOK se trece doar aici, nu la cheltuielile firmei.')); }
+        return;
+      }
       const l = el('label', 'display:block;font-size:12.5px;margin:6px 0 2px;color:#3c3350', f.t), i = el('input', 'width:100%;box-sizing:border-box;padding:9px;border:1px solid #d9d3e6;border-radius:10px;font:inherit');
       i.value = m[f.k] || ''; i.inputMode = f.text ? 'text' : f.int ? 'numeric' : 'decimal'; i.placeholder = f.text ? '' : f.int ? '0' : '0,00 €';
       i.oninput = () => { saveMan(year, f.k, i.value); updDiurna(); };
@@ -348,6 +367,13 @@
           el('div', 'font-size:11.5px;color:#7a7290;margin-top:4px', 'Estimare aproximativă (tarif 2026, fără Kirchensteuer). Suma exactă ți-o arată ELSTER la „Prüfen” și apoi Finanzamt în Bescheid. Cu cât completezi mai mult la „Date de mână”, cu atât e mai exactă.'));
         p.appendChild(box);
       }
+      {
+        const all = el('div', 'border:2px solid #6d3fd1;border-radius:14px;padding:12px;margin:10px 0;background:#f6f2ff;font-size:12.5px;line-height:1.45');
+        all.append(el('b', 'font-size:14px', '⭐ Totul dintr-o singură copiere'), el('div', 'margin:4px 0 8px', 'Einkommensteuer e O SINGURĂ declarație în ELSTER, cu mai multe părți (Anlagen). Nu trebuie să copiezi fiecare card: apeși o dată butonul de jos. Apoi în ELSTER, pe fiecare parte (Hauptvordruck, Anlage EÜR, G, N…), apeși „⬇ Completează” în script. Scriptul recunoaște singur pe ce parte ești. Cardurile de mai jos îți arată doar ce intră în fiecare parte și unde intri.'));
+        const bb = el('button', 'width:100%;padding:12px;border-radius:12px;border:0;background:#6d3fd1;color:#fff;font:inherit;font-weight:800', '📋 Copiază toată Einkommensteuer'); bb.type = 'button';
+        bb.onclick = async () => { msg = (await copy(estAll(year))) ? '✔ Copiat: toată Einkommensteuer ' + year + '. În ELSTER deschizi pe rând fiecare parte și apeși „⬇ Completează”.' : '⚠ Nu am putut copia.'; render(); };
+        all.appendChild(bb); p.appendChild(all);
+      }
       [haupt, euer, anlageG, anlageN, ...(yes(man(year).zus) ? [anlageNW] : []), vorsorge, kind].forEach((f) => card(p, f(year)));
     } else manualForm(p);
   }
@@ -357,7 +383,7 @@
     ov.onclick = (e) => { if (e.target === ov) { ov.remove(); ov = null; } };
     document.body.appendChild(ov); render();
   }
-  window.accElster = { open, ustva, ustYear, euer, anlageG, anlageN, anlageNW, vorsorge, kind, haupt, yearBase, estimate, tarif };
+  window.accElster = { estAll, kvOf, open, ustva, ustYear, euer, anlageG, anlageN, anlageNW, vorsorge, kind, haupt, yearBase, estimate, tarif };
   new MutationObserver(() => {
     const m = document.querySelector('.menu-list');
     if (m && !m.querySelector('.tx-elster-entry')) {
